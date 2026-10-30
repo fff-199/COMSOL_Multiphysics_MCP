@@ -299,7 +299,7 @@ def extract_physics_schemas(comsol_root, interfaces):
 
 
 def main():
-    comsol_root = sys.argv[1] if len(sys.argv) > 1 else r"F:\comsol\COMSOL63\Multiphysics"
+    comsol_root = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("COMSOL_ROOT", os.environ.get("COMSOL_ROOT", r"F:\comsol\COMSOL63\Multiphysics"))
     if not os.path.isdir(os.path.join(comsol_root, "plugins")):
         sys.exit(f"not a COMSOL install root: {comsol_root}")
     os.makedirs(OUT_DIR, exist_ok=True)
