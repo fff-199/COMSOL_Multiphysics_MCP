@@ -14,7 +14,8 @@ import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CAT = os.path.dirname(HERE)
+REPO_ROOT = os.path.dirname(HERE)
+CAT = os.path.join(REPO_ROOT, "src", "resources", "static_catalog")
 
 INTEREST = {"Physics", "Material", "Study", "MeshSequence", "GeomSequence",
             "SolverSequence", "MultiphysicsCoupling", "Probe", "Solution",
@@ -25,26 +26,28 @@ INTEREST = {"Physics", "Material", "Study", "MeshSequence", "GeomSequence",
 
 def catalog_index():
     idx = {}
-    p = os.path.join(CAT, "physics_catalog.json")
-    if os.path.exists(p):
-        cat = json.load(open(p, encoding="utf-8"))
-        for mod, ifs in cat.items():
-            for i in ifs:
-                idx[i["id"]] = {"module": mod.replace("com.comsol.", ""),
-                                "license": i.get("_license"),
-                                "n_features": len(i.get("_features", []))}
+    p = os.path.join(CAT, "physics_interfaces.json")
+    if os.path.isfile(p):
+        with open(p, encoding="utf-8") as f:
+            for i in json.load(f):
+                idx[i["id"]] = {"module": i.get("module", ""),
+                                "license": i.get("license"),
+                                "n_features": len(i.get("features", []))}
     return idx
 
 
 def read(mph):
-    z = zipfile.ZipFile(mph)
-    dossier = {"file": os.path.basename(mph),
-               "size_kb": os.path.getsize(mph) // 1024,
-               "entries": len(z.namelist()),
-               "blobs": [n for n in z.namelist() if n.endswith(".mphbin")],
-               "licenses": z.read("usedlicenses.txt").decode("utf-8", "replace").split(),
-               "fileversion": z.read("fileversion").decode("utf-8", "replace").strip()}
-    root = ET.fromstring(z.read("dmodel.xml").decode("utf-8", "replace"))
+    with zipfile.ZipFile(mph) as z:
+        names = set(z.namelist())
+        dossier = {"file": os.path.basename(mph),
+                   "size_kb": os.path.getsize(mph) // 1024,
+                   "entries": len(names),
+                   "blobs": [n for n in z.namelist() if n.endswith(".mphbin")],
+                   "licenses": (z.read("usedlicenses.txt").decode("utf-8", "replace").split()
+                                if "usedlicenses.txt" in names else []),
+                   "fileversion": (z.read("fileversion").decode("utf-8", "replace").strip()
+                                   if "fileversion" in names else "")}
+        root = ET.fromstring(z.read("dmodel.xml").decode("utf-8", "replace"))
 
     census = Counter(el.tag for el in root.iter())
     dossier["entity_census"] = {k: v for k, v in census.most_common(35)
@@ -114,7 +117,8 @@ def main():
         p["in_catalog"] = p["type"] in cat_idx
         p.update(cat_idx.get(p["type"], {}))
     out = os.path.splitext(mph)[0] + "_dossier.json"
-    json.dump(d, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
     print(f"{d['file']}  {d['fileversion']}  licenses={d['licenses']}")
     for p in d["physics"]:
         print(f"  physics {p['tag']:6s} {p['type']:42s} cat={'Y' if p['in_catalog'] else 'N'} "

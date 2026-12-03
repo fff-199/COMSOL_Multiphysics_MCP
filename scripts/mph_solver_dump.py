@@ -23,8 +23,8 @@ def tree(el, d=0, md=12, out=None):
 
 
 def main():
-    z = zipfile.ZipFile(sys.argv[1])
-    root = ET.fromstring(z.read("dmodel.xml").decode("utf-8", "replace"))
+    with zipfile.ZipFile(sys.argv[1]) as z:
+        root = ET.fromstring(z.read("dmodel.xml").decode("utf-8", "replace"))
     for ss in root.iter("SolverSequence"):
         nf = sum(1 for f in ss.iter("SolverFeature"))
         out = []

@@ -11,7 +11,7 @@ Usage:
 import json, os, sys
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.path.join(os.path.dirname(BASE), "")  # case数据/
+REPO_ROOT = os.path.dirname(BASE)
 
 KEYS = {
     "geometry_map": ("geometry_map.json", "135 geom features/16 categories"),
@@ -48,16 +48,18 @@ def main():
         os.path.join(os.path.dirname(BASE), fname),
         os.path.join(os.environ.get("COMSOL_KNOWLEDGE", ""), fname),
     ]
-    p = next((x for x in candidates if x and os.path.exists(x)), os.path.join(DATA, fname))
+    p = next((x for x in candidates if x and os.path.exists(x)), os.path.join(REPO_ROOT, fname))
     if not os.path.exists(p):
         print(f"ERROR: {fname} not found at {p}")
         sys.exit(1)
 
     if p.endswith(".md"):
-        print(open(p, encoding="utf-8").read())
+        with open(p, encoding="utf-8") as f:
+            print(f.read())
         sys.exit(0)
 
-    data = json.load(open(p, encoding="utf-8"))
+    with open(p, encoding="utf-8") as f:
+        data = json.load(f)
     query = sys.argv[2].lower() if len(sys.argv) > 2 else None
     limit = int(sys.argv[3]) if len(sys.argv) > 3 else 20
 

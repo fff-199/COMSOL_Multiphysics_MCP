@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Regenerate the static COMSOL catalog data for the static_catalog_* tools.
 
-Reads an installed COMSOL tree (default: F:\\comsol\\COMSOL63\\Multiphysics)
+Reads an installed COMSOL tree (passed via CLI arg or COMSOL_ROOT env var)
 and extracts, fully offline:
 
 1. Physics interface registry from plugins/com.comsol.*.jar plugin.xml
@@ -299,9 +299,9 @@ def extract_physics_schemas(comsol_root, interfaces):
 
 
 def main():
-    comsol_root = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("COMSOL_ROOT", os.environ.get("COMSOL_ROOT", r"F:\comsol\COMSOL63\Multiphysics"))
-    if not os.path.isdir(os.path.join(comsol_root, "plugins")):
-        sys.exit(f"not a COMSOL install root: {comsol_root}")
+    comsol_root = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("COMSOL_ROOT", "")
+    if not comsol_root or not os.path.isdir(os.path.join(comsol_root, "plugins")):
+        sys.exit(f"not a COMSOL install root (pass path arg or set COMSOL_ROOT): {comsol_root!r}")
     os.makedirs(OUT_DIR, exist_ok=True)
 
     interfaces, couplings, navtree = extract_registry(comsol_root)

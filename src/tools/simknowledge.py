@@ -1,10 +1,10 @@
 """Simulation-knowledge tools: offline model dossier + solver recipes.
 
-- model_dossier: read any .mph WITHOUT a COMSOL session (E-023: .mph is a
-  ZIP whose dmodel.xml holds typed entities). Cross-references physics
-  interface types against the shipped static catalog.
-- solver_recipe: return the distilled default-solver recipes (CFD / EC),
-  decompiled from the official AutoSolverSuggestion classes (E-017/E-025).
+- model_dossier: read any .mph WITHOUT a COMSOL session (.mph is a ZIP archive
+  whose dmodel.xml holds typed entities). Cross-references physics interface
+  types against the shipped static catalog.
+- solver_recipe: return the distilled default-solver recipes (CFD / EC / Heat / SME)
+  for solver troubleshooting and baseline parameter reference.
 """
 
 import json
@@ -22,25 +22,47 @@ _RECIPES = {"cfd": "CFD_solver_recipe.md", "ec": "EC_solver_recipe.md",
             "structural": "Heat_SME_solver_recipe.md", "ht": "Heat_SME_solver_recipe.md"}
 
 
-def _catalog_index():
+def _catalog_index() -> dict:
     p = os.path.join(_DATA_DIR, "physics_interfaces.json")
     if not os.path.exists(p):
         return {}
     idx = {}
-    for i in json.load(open(p, encoding="utf-8")):
-        idx[i["id"]] = {"module": i["module"], "license": i.get("license"),
-                        "n_features": len(i.get("features", []))}
+    with open(p, encoding="utf-8") as f:
+        for i in json.load(f):
+            idx[i["id"]] = {"module": i["module"], "license": i.get("license"),
+                            "n_features": len(i.get("features", []))}
     return idx
 
 
 def _read_dossier(model_path: str) -> dict:
-    z = zipfile.ZipFile(model_path)
+    if not model_path or not os.path.isfile(model_path):
+        return {"error": f"model file not found: {model_path}"}
+    try:
+        with zipfile.ZipFile(model_path) as z:
+            names = set(z.namelist())
+            if "dmodel.xml" not in names:
+                return {"error": f"dmodel.xml not found in archive: {model_path}"}
+            fileversion = (z.read("fileversion").decode("utf-8", "replace").strip()
+                           if "fileversion" in names else "")
+            licenses = (z.read("usedlicenses.txt").decode("utf-8", "replace").split()
+                        if "usedlicenses.txt" in names else [])
+            blobs = [n for n in z.namelist() if n.endswith(".mphbin")]
+            dmodel_xml = z.read("dmodel.xml").decode("utf-8", "replace")
+    except zipfile.BadZipFile:
+        return {"error": f"invalid .mph zip archive: {model_path}"}
+    except OSError as exc:
+        return {"error": f"failed to read model file: {exc}"}
+
+    try:
+        root = ET.fromstring(dmodel_xml)
+    except ET.ParseError as exc:
+        return {"error": f"failed to parse dmodel.xml: {exc}"}
+
     d = {"file": os.path.basename(model_path),
          "size_kb": os.path.getsize(model_path) // 1024,
-         "fileversion": z.read("fileversion").decode("utf-8", "replace").strip(),
-         "licenses": z.read("usedlicenses.txt").decode("utf-8", "replace").split(),
-         "blobs": [n for n in z.namelist() if n.endswith(".mphbin")]}
-    root = ET.fromstring(z.read("dmodel.xml").decode("utf-8", "replace"))
+         "fileversion": fileversion,
+         "licenses": licenses,
+         "blobs": blobs}
 
     params = {}
     for el in root.iter("ModelParam"):
@@ -101,6 +123,8 @@ def register_simknowledge_tools(mcp) -> None:
         catalog: module + license), full study topology, materials. Use it to
         understand a received model in seconds before loading it."""
         d = _read_dossier(model_path)
+        if "error" in d:
+            return d
         cat = _catalog_index()
         for p in d["physics"]:
             p["in_catalog"] = p["type"] in cat
@@ -109,12 +133,9 @@ def register_simknowledge_tools(mcp) -> None:
 
     @mcp.tool()
     def solver_recipe(module: str = "cfd") -> dict:
-        """Default solver recipe distilled from the official AutoSolverSuggestion
-        classes. module: 'cfd'|'ec'|'heat'|'sme' (pseudo-transient CFL/PID/Anderson, two-phase
-        segregated segaacc) or 'ec' (electrochemistry: undamped Newton start,
-        transient maxiter=5, PARDISO + mumpsalloc). Read BEFORE hand-tuning a
-        non-converging solver - these are the design points COMSOL itself
-        generates from."""
+        """Default solver recipe reference for COMSOL physics modules.
+        module: 'cfd'|'ec'|'heat'|'sme' (aliases: 'bfc', 'electrochemistry',
+        'structural', 'ht'). Read BEFORE hand-tuning a non-converging solver."""
         key = (module or "cfd").lower()
         fname = _RECIPES.get(key)
         if not fname:
@@ -122,4 +143,5 @@ def register_simknowledge_tools(mcp) -> None:
         p = os.path.join(os.path.dirname(_DATA_DIR), "solver_recipes", fname)
         if not os.path.exists(p):
             return {"error": f"recipe file missing: {fname}"}
-        return {"module": key, "recipe": open(p, encoding="utf-8").read()}
+        with open(p, encoding="utf-8") as f:
+            return {"module": key, "recipe": f.read()}
