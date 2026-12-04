@@ -9,6 +9,8 @@ import zipfile
 
 
 def main():
+    if len(sys.argv) < 2:
+        sys.exit("Usage: python mph_solution_probe.py <solved.mph>")
     with zipfile.ZipFile(sys.argv[1]) as z:
         total = 0
         segs = {}

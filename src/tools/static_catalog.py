@@ -13,6 +13,7 @@ calling the live create/feature tools (physics_add, physics_feature_create,
 physics_feature_set, electrochemistry_add_feature, multiphysics_add, ...).
 """
 
+from functools import lru_cache
 import json
 import os
 from typing import Optional
@@ -34,6 +35,7 @@ _LAYER_DOC = {
 }
 
 
+@lru_cache(maxsize=None)
 def _load(name):
     with open(os.path.join(_DATA_DIR, name + ".json"), encoding="utf-8") as f:
         return json.load(f)
@@ -70,7 +72,7 @@ def _interface_features(interface_id: str) -> Optional[dict]:
                 "module": i["module"],
                 "sdimtypes": i.get("sdimtypes"),
                 "license": i.get("license"),
-                "features": i["features"],
+                "features": [dict(f) for f in i["features"]],
             }
     return None
 
@@ -186,7 +188,7 @@ def register_static_catalog_tools(mcp) -> None:
     def static_catalog_info() -> dict:
         """Show what the offline static COMSOL catalog covers (version, counts,
         data provenance). Works without a running COMSOL session."""
-        info = _catalog_info()
+        info = dict(_catalog_info())
         info["layers"] = _LAYER_DOC
         return info
 

@@ -7,6 +7,7 @@ Query keys map to files in src/resources/static_catalog/ and src/resources/solve
   coupling_wiring, mph_dmodel_schema, CFD_solver_recipe, EC_solver_recipe,
   Heat_SME_solver_recipe, mph_binary_format
 """
+from functools import lru_cache
 import json
 import os
 from typing import Any, Optional
@@ -128,6 +129,18 @@ def _search_json(obj: Any, q: str, limit: int, path: str = "", hits: Optional[li
     return hits
 
 
+@lru_cache(maxsize=None)
+def _load_text(path: str) -> str:
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+@lru_cache(maxsize=None)
+def _load_json(path: str) -> Any:
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
 def query_knowledge(key: str, query: Optional[str] = None, limit: int = 20) -> dict:
     """Core offline lookup for knowledge assets (shared by MCP tool and tests)."""
     path = _find(key)
@@ -136,23 +149,21 @@ def query_knowledge(key: str, query: Optional[str] = None, limit: int = 20) -> d
     limit = max(1, min(int(limit), 200))
 
     if path.endswith(".md"):
-        with open(path, encoding="utf-8") as f:
-            content = f.read()
+        content = _load_text(path)
         if not query:
             return {"key": key, "content": content}
         q = query.lower()
         lines = [line for line in content.splitlines() if q in line.lower()]
         return {"key": key, "query": query, "hits": lines[:limit]}
 
-    with open(path, encoding="utf-8") as f:
-        data = json.load(f)
+    data = _load_json(path)
 
     if not query:
         if isinstance(data, dict):
             summary = {k: (len(v) if isinstance(v, (list, dict)) else v)
                        for k, v in list(data.items())[:10]}
             return {"key": key, "summary": summary, "note": _KEYS.get(key, ""),
-                    "full_size": len(json.dumps(data))}
+                    "full_size": os.path.getsize(path)}
         if isinstance(data, list):
             return {"key": key, "note": _KEYS.get(key, ""), "count": len(data),
                     "sample": data[:limit]}

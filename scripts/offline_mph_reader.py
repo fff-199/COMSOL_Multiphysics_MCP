@@ -110,6 +110,8 @@ def read(mph):
 
 
 def main():
+    if len(sys.argv) < 2:
+        sys.exit("Usage: python offline_mph_reader.py <model.mph>")
     mph = sys.argv[1]
     d = read(mph)
     cat_idx = catalog_index()

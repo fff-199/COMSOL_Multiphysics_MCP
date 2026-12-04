@@ -12,6 +12,7 @@ import os
 import zipfile
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
+from functools import lru_cache
 from typing import Optional
 
 _DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -22,6 +23,7 @@ _RECIPES = {"cfd": "CFD_solver_recipe.md", "ec": "EC_solver_recipe.md",
             "structural": "Heat_SME_solver_recipe.md", "ht": "Heat_SME_solver_recipe.md"}
 
 
+@lru_cache(maxsize=1)
 def _catalog_index() -> dict:
     p = os.path.join(_DATA_DIR, "physics_interfaces.json")
     if not os.path.exists(p):
